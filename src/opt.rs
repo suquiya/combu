@@ -44,7 +44,7 @@ pub trait ParsableOpt<OptValue, ParseError: std::error::Error> {
 	/// Returns option's description.
 	fn description(&self) -> &str;
 	/// Returns true if option that matches the given short option character.
-	fn match_short_call(&self, short_option: char) -> bool;
+	fn match_short_call(&self, short_option: &char) -> bool;
 	/// Returns true if option that matches the given long option string.
 	fn match_long_call(&self, target: &str) -> bool;
 
@@ -116,8 +116,8 @@ impl<OptValue: ParsableOptValue, ParseError: parser::ParseError> ParsableOpt<Opt
 		self.possibility_long_option_like_value
 	}
 
-	fn match_short_call(&self, short_option: char) -> bool {
-		self.short_alias.contains(&short_option)
+	fn match_short_call(&self, short_option: &char) -> bool {
+		self.short_alias.contains(short_option)
 	}
 
 	fn match_long_call(&self, target: &str) -> bool {

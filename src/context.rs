@@ -78,7 +78,7 @@ pub trait StorableContext<
 	/// Gets the common option by name or long alias. Returns `None` if no match found.
 	fn get_common_option_by_name_or_long_alias(&self, long_option: &str) -> Option<&OptItem>;
 	/// Gets the common option by short alias. Returns `None` if no match found.
-	fn get_common_option_by_short_alias(&self, short_option: char) -> Option<&OptItem>;
+	fn get_common_option_by_short_alias(&self, short_option: &char) -> Option<&OptItem>;
 
 	/// Add arg to args. Mainly for push normal args in parsing.
 	fn push_arg(&mut self, arg: Arg);
@@ -135,7 +135,7 @@ impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
 		})
 	}
 
-	fn get_common_option_by_short_alias(&self, short_option: char) -> Option<&OptItem> {
+	fn get_common_option_by_short_alias(&self, short_option: &char) -> Option<&OptItem> {
 		self.common_options.iter().rev().find_map(|common_options| {
 			common_options
 				.iter()

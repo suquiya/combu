@@ -186,7 +186,6 @@ pub fn parse_args<
 			}
 			Arg::HasValueShort(opt_name_str, opt_value) => {
 				let short_opts = opt_name_str.chars();
-				todo!()
 			}
 			Arg::LongOnly(_) => todo!(),
 			Arg::ShortOnly(_) => todo!(),

@@ -176,14 +176,14 @@ pub trait RunnableCommand<
 
 	/// Get match local option for short alias. Returns `None` if no match found.
 	/// If you want to match short name, you should use `get_local_option_by_name_or_long_alias` instead or implement your own this method.
-	fn get_local_option_by_short_alias(&self, short_option: char) -> Option<&OptItem>;
+	fn get_local_option_by_short_alias(&self, short_option: &char) -> Option<&OptItem>;
 
 	/// Get match common option for long command name or long alias. Returns `None` if no match found.
 	fn get_common_option_by_name_or_long_alias(&self, long_option: &str) -> Option<&OptItem>;
 
 	/// Get match common option for short alias. Returns `None` if no match found.
 	/// If you want to match short name, you should use `get_common_option_by_name_or_long_alias` instead or implement your own this method.
-	fn get_common_option_by_short_alias(&self, short_option: char) -> Option<&OptItem>;
+	fn get_common_option_by_short_alias(&self, short_option: &char) -> Option<&OptItem>;
 
 	/// Get match option for long command name or long alias. Returns `None` if no match found.
 	fn get_option_by_name_or_long_alias(&self, long_option: &str) -> Option<&OptItem> {
@@ -194,7 +194,7 @@ pub trait RunnableCommand<
 		}
 	}
 
-	fn get_option_by_short_alias(&self, short_option: char) -> Option<&OptItem> {
+	fn get_option_by_short_alias(&self, short_option: &char) -> Option<&OptItem> {
 		let opt = self.get_local_option_by_short_alias(short_option);
 		match opt {
 			Some(_) => opt,
@@ -321,7 +321,7 @@ impl<
 			.find(|opt| opt.match_long_call(long_option))
 	}
 
-	fn get_local_option_by_short_alias(&self, short_option: char) -> Option<&OptItem> {
+	fn get_local_option_by_short_alias(&self, short_option: &char) -> Option<&OptItem> {
 		self
 			.local_options
 			.iter()
@@ -335,7 +335,7 @@ impl<
 			.rfind(|opt| opt.match_long_call(long_option))
 	}
 
-	fn get_common_option_by_short_alias(&self, short_option: char) -> Option<&OptItem> {
+	fn get_common_option_by_short_alias(&self, short_option: &char) -> Option<&OptItem> {
 		self
 			.common_options
 			.iter()

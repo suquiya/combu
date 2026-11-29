@@ -4,8 +4,8 @@ use crate::{
 	action::{Action, ActionResult},
 	context::{Context, StorableContext},
 	describer::Describer,
-	opt::{Opt, OptValue, ParsableOpt, ParseValueError},
-	parser::Parser,
+	opt::{Opt, OptValue, ParsableOpt},
+	parser::{ParseArgError, ParseConfig, ParseError, parse_to_exe_path_and_middle_args},
 };
 
 /// The struct for command information store and command execution
@@ -14,7 +14,7 @@ use crate::{
 #[derive(Default, Debug)]
 pub struct Command<
 	OptVal = OptValue,
-	OptErr: std::error::Error = ParseValueError,
+	OptErr: ParseError = ParseArgError,
 	OptItem: ParsableOpt<OptVal, OptErr> = Opt<OptVal, OptErr>,
 	Ctx: StorableContext<OptVal, OptErr, OptItem> = Context<OptVal, OptErr, OptItem>,
 > {
@@ -49,7 +49,7 @@ pub struct Command<
 
 impl<
 	OptVal,
-	OptErr: std::error::Error,
+	OptErr: ParseError,
 	OptItem: ParsableOpt<OptVal, OptErr>,
 	Ctx: StorableContext<OptVal, OptErr, OptItem>,
 > Command<OptVal, OptErr, OptItem, Ctx>
@@ -207,16 +207,15 @@ pub trait RunnableCommand<
 
 	/// Runs the command with the given arguments. parser is default-parser.
 	fn run_with_args<T: Iterator<Item = String>>(self, args: T) -> ActionResult<Self, Ctx> {
-		self.run_with_parser(args, Parser::default())
+		self.run_with_parse_config(args, ParseConfig::default())
 	}
 	/// Runs the command with the given arguments. parser is used to parse the arguments.
-	fn run_with_parser<T: Iterator<Item = String>>(
+	fn run_with_parse_config<T: Iterator<Item = String>>(
 		self,
 		mut args: T,
-		parser: Parser,
+		parser: ParseConfig,
 	) -> ActionResult<Self, Ctx> {
-		let (exe_path, middle_args) = parser
-			.parse_to_exe_path_and_middle_args(&mut args)
+		let (exe_path, middle_args) = parse_to_exe_path_and_middle_args(&mut args, &parser)
 			.ok_or_else(|| {
 				let message = "Failed to parse exe path and arguments".to_string();
 				let kind = crate::action::ActionErrorKind::Unexpected;
@@ -282,7 +281,7 @@ pub trait RunnableCommand<
 
 impl<
 	OptVal,
-	OptErr: std::error::Error,
+	OptErr: ParseError,
 	OptItem: ParsableOpt<OptVal, OptErr>,
 	Ctx: StorableContext<OptVal, OptErr, OptItem>,
 > RunnableCommand<OptVal, OptErr, OptItem, Ctx> for Command<OptVal, OptErr, OptItem, Ctx>

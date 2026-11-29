@@ -1,6 +1,7 @@
 use crate::{
 	args::Arg,
-	opt::{Opt, ParsableOpt, ParseValueError},
+	opt::{Opt, ParsableOpt},
+	parser::{ParseArgError, ParseError},
 };
 
 /// Storage information for command execution.
@@ -9,7 +10,7 @@ use crate::{
 /// フラグの値、たどってきたルートなどを保管する。
 pub struct Context<
 	OptValue = crate::opt::OptValue,
-	OptError: std::error::Error = ParseValueError,
+	OptError: ParseError = ParseArgError,
 	OptionItem: ParsableOpt<OptValue, OptError> = Opt<OptValue, OptError>,
 > {
 	/// args (almost raw, recoverable by using parser)
@@ -30,7 +31,7 @@ pub struct Context<
 	pub errors: Vec<(Arg, OptError)>,
 }
 
-impl<OptValue, OptError: std::error::Error, OptionItem: ParsableOpt<OptValue, OptError>>
+impl<OptValue, OptError: ParseError, OptionItem: ParsableOpt<OptValue, OptError>>
 	Context<OptValue, OptError, OptionItem>
 {
 	/// Creates a new `Context` with the given raw args, exe path, and parsed args.
@@ -89,7 +90,7 @@ pub trait StorableContext<
 	fn push_error(&mut self, arg: Arg, err: OptError);
 }
 
-impl<OptValue, OptError: std::error::Error, OptItem: ParsableOpt<OptValue, OptError>>
+impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
 	StorableContext<OptValue, OptError, OptItem> for Context<OptValue, OptError, OptItem>
 {
 	fn with_init_base(

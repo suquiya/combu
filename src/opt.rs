@@ -1,11 +1,14 @@
-use crate::from_impl_to_enum;
+use crate::{
+	from_impl_to_enum,
+	parser::{self, ParseArgError, ParseError},
+};
 
 /// Struct for option setting's information
 /// オプション情報格納のための構造体です。
 #[derive(Debug)]
-pub struct Opt<Value = OptValue, ValueParseError = ParseValueError>
+pub struct Opt<Value = OptValue, ValueParseError = ParseArgError>
 where
-	ValueParseError: std::error::Error,
+	ValueParseError: ParseError,
 	Value: ParsableOptValue,
 {
 	/// This option's name
@@ -70,7 +73,7 @@ pub trait ParsableOpt<OptValue, ParseError: std::error::Error> {
 	fn get_possibility_long_option_like_value(&self) -> bool;
 }
 
-impl<OptValue: ParsableOptValue, ParseError: std::error::Error> ParsableOpt<OptValue, ParseError>
+impl<OptValue: ParsableOptValue, ParseError: parser::ParseError> ParsableOpt<OptValue, ParseError>
 	for Opt<OptValue, ParseError>
 {
 	fn name(&self) -> &str {
@@ -145,41 +148,6 @@ impl Default for OptValue {
 	}
 }
 
-#[derive(Debug, Clone, PartialEq)]
-/// Errors that can occur when parsing an option value from a string.
-pub enum ParseValueError {
-	/// Error parsing a boolean value.
-	BoolError(std::str::ParseBoolError),
-	/// Error parsing an integer value.
-	IntError(std::num::ParseIntError),
-	/// Error parsing a float value.
-	FloatError(std::num::ParseFloatError),
-	/// Error parsing a string value.
-	StringError(std::string::ParseError),
-}
-
-impl std::fmt::Display for ParseValueError {
-	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		match self {
-			Self::BoolError(e) => write!(f, "{}", e),
-			Self::IntError(e) => write!(f, "{}", e),
-			Self::FloatError(e) => write!(f, "{}", e),
-			Self::StringError(e) => write!(f, "{}", e),
-		}
-	}
-}
-
-impl std::error::Error for ParseValueError {
-	fn cause(&self) -> std::option::Option<&dyn std::error::Error> {
-		match self {
-			Self::BoolError(e) => Some(e),
-			Self::IntError(e) => Some(e),
-			Self::FloatError(e) => Some(e),
-			Self::StringError(e) => Some(e),
-		}
-	}
-}
-
 impl ParsableOptValue for OptValue {
 	fn get_true_value(&self) -> Self {
 		Self::Bool(true)
@@ -207,18 +175,6 @@ from_impl_to_enum!(
 pub fn default_parser<O, T: std::str::FromStr, V: From<T>>(_opt: &Opt, value: &str) -> Option<V> {
 	value.parse::<T>().ok().map(|v| V::from(v))
 }
-
-// from_impl_to_enum!(std::num::ParseIntError, IntError, ParseValueError);
-// from_impl_to_enum!(std::num::ParseFloatError, FloatError, ParseValueError);
-// from_impl_to_enum!(std::str::ParseBoolError, BoolError, ParseValueError);
-// from_impl_to_enum!(std::string::ParseError, StringError, ParseValueError);
-
-from_impl_to_enum!(
-	ParseValueError,
-	[std::num::ParseIntError, IntError],
-	[std::num::ParseFloatError, FloatError],
-	[std::str::ParseBoolError, BoolError]
-);
 
 /// Parses a value from a string with error using the default `std::str::FromStr` implementation.
 pub fn default_parser_with_error<

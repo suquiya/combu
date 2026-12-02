@@ -59,7 +59,8 @@ impl<OptValue, OptError: ParseError, OptionItem: ParsableOpt<OptValue, OptError>
 pub trait StorableContext<
 	OptValue,
 	OptError: std::error::Error,
-	OptItem: ParsableOpt<OptValue, OptError>,
+	OptItem: ParsableOpt<OptValue, OptError, OptId>,
+	OptId = String,
 >: Sized
 {
 	/// Creates a new `Context` with the given raw args, exe path, and parsed args.
@@ -85,7 +86,7 @@ pub trait StorableContext<
 	/// Returns the command name routes.
 	fn add_route(&mut self, route_name: String);
 	/// Adds the given parsed option to the context.
-	fn add_parsed_option(&mut self, opt: String, value: OptValue);
+	fn add_parsed_option(&mut self, opt: OptId, value: OptValue);
 	/// Pushes the given error to the context.
 	fn push_error(&mut self, arg: Arg, err: OptError);
 }

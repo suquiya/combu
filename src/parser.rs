@@ -96,12 +96,15 @@ pub fn arg_middle_parse(arg: String, config: &ParseConfig) -> Arg {
 
 pub trait ParseError: std::error::Error {
 	fn unknown_option(&self) -> Self;
+	fn unknown_short_alias(&self, char: char) -> Self;
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParseArgError {
 	/// Unknown option.
 	UnknownOption,
+	/// Unknown short option.
+	UnknownShortAlias(char),
 	/// Error parsing a boolean value.
 	BoolError(std::str::ParseBoolError),
 	/// Error parsing an integer value.
@@ -116,12 +119,16 @@ impl ParseError for ParseArgError {
 	fn unknown_option(&self) -> Self {
 		Self::UnknownOption
 	}
+	fn unknown_short_alias(&self, char: char) -> Self {
+		Self::UnknownShortAlias(char)
+	}
 }
 
 impl std::fmt::Display for ParseArgError {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		match self {
 			Self::UnknownOption => write!(f, "unknown option"),
+			Self::UnknownShortAlias(char) => write!(f, "unknown short alias: {}", char),
 			Self::BoolError(e) => write!(f, "{}", e),
 			Self::IntError(e) => write!(f, "{}", e),
 			Self::FloatError(e) => write!(f, "{}", e),
@@ -133,7 +140,7 @@ impl std::fmt::Display for ParseArgError {
 impl std::error::Error for ParseArgError {
 	fn cause(&self) -> std::option::Option<&dyn std::error::Error> {
 		match self {
-			Self::UnknownOption => None,
+			Self::UnknownOption | Self::UnknownShortAlias(_) => None,
 			Self::BoolError(e) => Some(e),
 			Self::IntError(e) => Some(e),
 			Self::FloatError(e) => Some(e),
@@ -185,7 +192,22 @@ pub fn parse_args<
 				}
 			}
 			Arg::HasValueShort(opt_name_str, opt_value) => {
-				let short_opts = opt_name_str.chars();
+				let mut opt_chars = opt_name_str.chars();
+
+				let mut c = opt_chars.next();
+				loop {
+					if let Some(s) = c {
+						let next_c = opt_chars.next();
+						if let Some(_) = next_c {
+							c = next_c;
+						} else {
+							break;
+						}
+					} else {
+						// unreachableのはずだが念のため
+						break;
+					}
+				}
 			}
 			Arg::LongOnly(_) => todo!(),
 			Arg::ShortOnly(_) => todo!(),

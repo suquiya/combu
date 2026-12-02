@@ -37,14 +37,20 @@ where
 	pub parser_with_error: fn(&Self, &str) -> Result<Value, ValueParseError>,
 }
 
-/// Trait for option settings (can be parsed from strings).
-pub trait ParsableOpt<OptValue, ParseError: std::error::Error> {
+/// Trait for option settings (can be parsed from string args).
+pub trait ParsableOpt<OptValue, ParseError: std::error::Error, Id = String> {
 	/// Returns option's name.
 	fn name(&self) -> &str;
+
+	/// Returns option's ID. For storage context. It assumes the ID is the same as the name if not specified.
+	fn id(&self) -> Id;
+
 	/// Returns option's description.
 	fn description(&self) -> &str;
+
 	/// Returns true if option that matches the given short option character.
 	fn match_short_call(&self, short_option: &char) -> bool;
+
 	/// Returns true if option that matches the given long option string.
 	fn match_long_call(&self, target: &str) -> bool;
 
@@ -78,6 +84,10 @@ impl<OptValue: ParsableOptValue, ParseError: parser::ParseError> ParsableOpt<Opt
 {
 	fn name(&self) -> &str {
 		&self.name
+	}
+
+	fn id(&self) -> String {
+		self.name.clone()
 	}
 
 	fn description(&self) -> &str {

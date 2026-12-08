@@ -5,7 +5,7 @@ use crate::{
 	context::{Context, StorableContext},
 	describer::Describer,
 	opt::{Opt, OptValue, ParsableOpt},
-	parser::{ParseArgError, ParseConfig, ParseError, parse_to_exe_path_and_middle_args},
+	parse::{ParseArgError, ParseConfig, ParseError, parse_to_exe_path_and_middle_args},
 };
 
 /// The struct for command information store and command execution

@@ -1,7 +1,7 @@
 use crate::{
 	args::Arg,
 	opt::{Opt, ParsableOpt},
-	parser::{ParseArgError, ParseError},
+	parse::{ParseArgError, ParseError},
 };
 
 /// Storage information for command execution.

@@ -95,8 +95,8 @@ pub fn arg_middle_parse(arg: String, config: &ParseConfig) -> Arg {
 }
 
 pub trait ParseError: std::error::Error {
-	fn unknown_option(&self) -> Self;
-	fn unknown_short_alias(&self, char: char) -> Self;
+	fn unknown_option() -> Self;
+	fn unknown_short_alias(char: char) -> Self;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -116,10 +116,10 @@ pub enum ParseArgError {
 }
 
 impl ParseError for ParseArgError {
-	fn unknown_option(&self) -> Self {
+	fn unknown_option() -> Self {
 		Self::UnknownOption
 	}
-	fn unknown_short_alias(&self, char: char) -> Self {
+	fn unknown_short_alias(char: char) -> Self {
 		Self::UnknownShortAlias(char)
 	}
 }
@@ -160,7 +160,7 @@ pub fn parse_args<
 	Cmd: RunnableCommand<OptVal, OptErr, OptItem, Ctx>,
 	Ctx: StorableContext<OptVal, OptErr, OptItem>,
 	OptVal,
-	OptErr: std::error::Error,
+	OptErr: ParseError,
 	OptItem: ParsableOpt<OptVal, OptErr>,
 >(
 	cmd: Cmd,
@@ -177,36 +177,50 @@ pub fn parse_args<
 		match &arg {
 			Arg::Normal(_) => ctx.push_arg(arg),
 			Arg::HasValueLong(opt_name, opt_value) => {
-				match cmd.get_option_by_name_or_long_alias(opt_name) {
-					Some(opt) => match opt.parse_with_error(opt_value) {
-						Ok(value) => ctx.add_parsed_option(opt.name().to_string(), value),
-						Err(err) => ctx.push_error(arg, err),
-					},
-					None => match ctx.get_common_option_by_name_or_long_alias(opt_name) {
-						Some(opt) => match opt.parse_with_error(opt_value) {
-							Ok(value) => ctx.add_parsed_option(opt.name().to_string(), value),
-							Err(err) => ctx.push_error(arg, err),
-						},
-						None => ctx.push_arg(arg),
-					},
+				let opt = cmd
+					.get_option_by_name_or_long_alias(opt_name)
+					.or_else(|| ctx.get_common_option_by_name_or_long_alias(opt_name));
+
+				if let Some(opt) = opt {
+					match opt.parse_with_error(opt_value) {
+						Ok(value) => ctx.add_parsed_option(opt.id(), value),
+						Err(err) => ctx.push_error(arg.clone(), err),
+					}
+				} else {
+					ctx.push_error(arg.clone(), OptErr::unknown_option());
 				}
 			}
 			Arg::HasValueShort(opt_name_str, opt_value) => {
 				let mut opt_chars = opt_name_str.chars();
 
 				let mut c = opt_chars.next();
-				loop {
-					if let Some(s) = c {
-						let next_c = opt_chars.next();
-						if let Some(_) = next_c {
-							c = next_c;
-						} else {
+				while let Some(s) = c {
+					let next_c = opt_chars.next();
+
+					let opt = cmd
+						.get_option_by_short_alias(&s)
+						.or_else(|| ctx.get_common_option_by_short_alias(&s));
+					if let Some(opt) = opt {
+						if next_c.is_none() {
+							match opt.parse_with_error(opt_value) {
+								Ok(value) => ctx.add_parsed_option(opt.id(), value),
+								Err(err) => ctx.push_error(arg.clone(), err),
+							}
 							break;
+						} else {
+							if opt.is_bool_option() {
+								ctx.add_parsed_option(opt.id(), opt.get_true_value());
+							} else {
+								match opt.parse_with_error("") {
+									Ok(value) => ctx.add_parsed_option(opt.id(), value),
+									Err(err) => ctx.push_error(arg.clone(), err),
+								}
+							}
 						}
 					} else {
-						// unreachableのはずだが念のため
-						break;
+						ctx.push_error(arg.clone(), OptErr::unknown_short_alias(s));
 					}
+					c = next_c;
 				}
 			}
 			Arg::LongOnly(_) => todo!(),

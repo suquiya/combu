@@ -1,6 +1,6 @@
 use crate::{
 	from_impl_to_enum,
-	parser::{self, ParseArgError, ParseError},
+	parse::{self, ParseArgError, ParseError},
 };
 
 /// Struct for option setting's information
@@ -66,11 +66,19 @@ pub trait ParsableOpt<OptValue, ParseError: std::error::Error, Id = String> {
 	/// Returns option's default value.
 	fn default_value(&self) -> &OptValue;
 
+	/// Returns option's default value copy.
+	fn default_value_copy(&self) -> OptValue
+	where
+		OptValue: Clone,
+	{
+		self.default_value().clone()
+	}
+
 	/// Returns true if this option is a boolean option.
 	fn is_bool_option(&self) -> bool;
 
 	/// Returns the true value of this option.
-	fn get_true_value(&self) -> &OptValue;
+	fn get_true_value(&self) -> OptValue;
 
 	/// Returns true if this option has a possible short option-like value.
 	fn get_possibility_short_option_like_value(&self) -> bool;
@@ -79,7 +87,7 @@ pub trait ParsableOpt<OptValue, ParseError: std::error::Error, Id = String> {
 	fn get_possibility_long_option_like_value(&self) -> bool;
 }
 
-impl<OptValue: ParsableOptValue, ParseError: parser::ParseError> ParsableOpt<OptValue, ParseError>
+impl<OptValue: ParsableOptValue, ParseError: parse::ParseError> ParsableOpt<OptValue, ParseError>
 	for Opt<OptValue, ParseError>
 {
 	fn name(&self) -> &str {
@@ -114,8 +122,8 @@ impl<OptValue: ParsableOptValue, ParseError: parser::ParseError> ParsableOpt<Opt
 		self.is_bool_flag
 	}
 
-	fn get_true_value(&self) -> &OptValue {
-		&self.default_value
+	fn get_true_value(&self) -> OptValue {
+		self.default_value.get_true_value()
 	}
 
 	fn get_possibility_short_option_like_value(&self) -> bool {

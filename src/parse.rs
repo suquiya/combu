@@ -96,7 +96,6 @@ pub fn arg_middle_parse(arg: String, config: &ParseConfig) -> Arg {
 
 pub trait ParseError: std::error::Error {
 	fn unknown_option() -> Self;
-	fn unknown_short_alias(char: char) -> Self;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -118,9 +117,6 @@ pub enum ParseArgError {
 impl ParseError for ParseArgError {
 	fn unknown_option() -> Self {
 		Self::UnknownOption
-	}
-	fn unknown_short_alias(char: char) -> Self {
-		Self::UnknownShortAlias(char)
 	}
 }
 
@@ -182,18 +178,19 @@ pub fn parse_args<
 					.or_else(|| ctx.get_common_option_by_name_or_long_alias(opt_name));
 
 				if let Some(opt) = opt {
-					match opt.parse_with_error(opt_value) {
+					match opt.parse_with_error(opt_value, &arg) {
 						Ok(value) => ctx.add_parsed_option(opt.id(), value),
-						Err(err) => ctx.push_error(arg.clone(), err),
+						Err(err) => ctx.push_long_opt_error(arg, err),
 					}
 				} else {
-					ctx.push_error(arg.clone(), OptErr::unknown_option());
+					ctx.push_long_opt_error(arg, OptErr::unknown_option());
 				}
 			}
 			Arg::HasValueShort(opt_name_str, opt_value) => {
 				let mut opt_chars = opt_name_str.chars();
 
 				let mut c = opt_chars.next();
+				let mut i = 0;
 				while let Some(s) = c {
 					let next_c = opt_chars.next();
 
@@ -202,25 +199,26 @@ pub fn parse_args<
 						.or_else(|| ctx.get_common_option_by_short_alias(&s));
 					if let Some(opt) = opt {
 						if next_c.is_none() {
-							match opt.parse_with_error(opt_value) {
+							match opt.parse_with_error(opt_value, &arg) {
 								Ok(value) => ctx.add_parsed_option(opt.id(), value),
-								Err(err) => ctx.push_error(arg.clone(), err),
+								Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
 							}
 							break;
 						} else {
 							if opt.is_bool_option() {
 								ctx.add_parsed_option(opt.id(), opt.get_true_value());
 							} else {
-								match opt.parse_with_error("") {
+								match opt.parse_with_error("", &arg) {
 									Ok(value) => ctx.add_parsed_option(opt.id(), value),
-									Err(err) => ctx.push_error(arg.clone(), err),
+									Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
 								}
 							}
 						}
 					} else {
-						ctx.push_error(arg.clone(), OptErr::unknown_short_alias(s));
+						ctx.push_short_opt_error(arg.clone(), i, OptErr::unknown_option());
 					}
 					c = next_c;
+					i += 1;
 				}
 			}
 			Arg::LongOnly(_) => todo!(),

@@ -3,6 +3,37 @@ use crate::{
 	opt::{Opt, ParsableOpt},
 	parse::{ParseArgError, ParseError},
 };
+pub struct ErrorStorageItem<OptError: ParseError> {
+	pub arg: Arg,
+	pub short_pos: Option<usize>,
+	pub error: OptError,
+}
+
+impl<OptError: ParseError> ErrorStorageItem<OptError> {
+	pub fn new(arg: Arg, short_pos: Option<usize>, error: OptError) -> Self {
+		Self {
+			arg,
+			short_pos,
+			error,
+		}
+	}
+
+	pub fn with_short_pos(arg: Arg, short_pos: usize, error: OptError) -> Self {
+		Self {
+			arg,
+			short_pos: Some(short_pos),
+			error,
+		}
+	}
+
+	pub fn with_long_opt(arg: Arg, error: OptError) -> Self {
+		Self {
+			arg,
+			short_pos: None,
+			error,
+		}
+	}
+}
 
 /// Storage information for command execution.
 /// This storage raw args, non-flag args, flag values, and etc.
@@ -28,7 +59,7 @@ pub struct Context<
 	/// parsed options
 	pub parsed_options: Vec<(String, OptValue)>,
 	/// error info list
-	pub errors: Vec<(Arg, OptError)>,
+	pub errors: Vec<ErrorStorageItem<OptError>>,
 }
 
 impl<OptValue, OptError: ParseError, OptionItem: ParsableOpt<OptValue, OptError>>
@@ -58,7 +89,7 @@ impl<OptValue, OptError: ParseError, OptionItem: ParsableOpt<OptValue, OptError>
 /// A trait for storing context information.
 pub trait StorableContext<
 	OptValue,
-	OptError: std::error::Error,
+	OptError: ParseError,
 	OptItem: ParsableOpt<OptValue, OptError, OptId>,
 	OptId = String,
 >: Sized
@@ -88,7 +119,9 @@ pub trait StorableContext<
 	/// Adds the given parsed option to the context.
 	fn add_parsed_option(&mut self, opt: OptId, value: OptValue);
 	/// Pushes the given error to the context.
-	fn push_error(&mut self, arg: Arg, err: OptError);
+	fn push_long_opt_error(&mut self, arg: Arg, err: OptError);
+	/// Pushes the given error to the context. for short alias of option.
+	fn push_short_opt_error(&mut self, arg: Arg, index: usize, err: OptError);
 }
 
 impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
@@ -120,8 +153,14 @@ impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
 		self.routes.push(route_name);
 	}
 
-	fn push_error(&mut self, arg: Arg, err: OptError) {
-		self.errors.push((arg, err));
+	fn push_long_opt_error(&mut self, arg: Arg, err: OptError) {
+		self.errors.push(ErrorStorageItem::with_long_opt(arg, err));
+	}
+
+	fn push_short_opt_error(&mut self, arg: Arg, index: usize, err: OptError) {
+		self
+			.errors
+			.push(ErrorStorageItem::with_short_pos(arg, index, err));
 	}
 
 	fn add_parsed_option(&mut self, opt: String, value: OptValue) {

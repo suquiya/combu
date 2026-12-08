@@ -140,7 +140,7 @@ impl<
 /// A trait for runnable commands.
 pub trait RunnableCommand<
 	OptVal,
-	OptErr: std::error::Error,
+	OptErr: ParseError,
 	OptItem: ParsableOpt<OptVal, OptErr>,
 	Ctx: StorableContext<OptVal, OptErr, OptItem>,
 >: Sized

@@ -5,7 +5,7 @@ use crate::{
 	context::{Context, StorableContext},
 	describer::Describer,
 	opt::{Opt, OptValue, ParsableOpt},
-	parse::{ParseArgError, ParseConfig, ParseError, parse_to_exe_path_and_middle_args},
+	parse::{ParseConfig, ParseError, ParseOptError, parse_to_exe_path_and_middle_args},
 };
 
 /// The struct for command information store and command execution
@@ -14,7 +14,7 @@ use crate::{
 #[derive(Default, Debug)]
 pub struct Command<
 	OptVal = OptValue,
-	OptErr: ParseError = ParseArgError,
+	OptErr: ParseError = ParseOptError,
 	OptItem: ParsableOpt<OptVal, OptErr> = Opt<OptVal, OptErr>,
 	Ctx: StorableContext<OptVal, OptErr, OptItem> = Context<OptVal, OptErr, OptItem>,
 > {

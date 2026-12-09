@@ -99,11 +99,9 @@ pub trait ParseError: std::error::Error {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum ParseArgError {
+pub enum ParseOptError {
 	/// Unknown option.
 	UnknownOption,
-	/// Unknown short option.
-	UnknownShortAlias(char),
 	/// Error parsing a boolean value.
 	BoolError(std::str::ParseBoolError),
 	/// Error parsing an integer value.
@@ -114,17 +112,16 @@ pub enum ParseArgError {
 	StringError(std::string::ParseError),
 }
 
-impl ParseError for ParseArgError {
+impl ParseError for ParseOptError {
 	fn unknown_option() -> Self {
 		Self::UnknownOption
 	}
 }
 
-impl std::fmt::Display for ParseArgError {
+impl std::fmt::Display for ParseOptError {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		match self {
 			Self::UnknownOption => write!(f, "unknown option"),
-			Self::UnknownShortAlias(char) => write!(f, "unknown short alias: {}", char),
 			Self::BoolError(e) => write!(f, "{}", e),
 			Self::IntError(e) => write!(f, "{}", e),
 			Self::FloatError(e) => write!(f, "{}", e),
@@ -133,10 +130,10 @@ impl std::fmt::Display for ParseArgError {
 	}
 }
 
-impl std::error::Error for ParseArgError {
+impl std::error::Error for ParseOptError {
 	fn cause(&self) -> std::option::Option<&dyn std::error::Error> {
 		match self {
-			Self::UnknownOption | Self::UnknownShortAlias(_) => None,
+			Self::UnknownOption => None,
 			Self::BoolError(e) => Some(e),
 			Self::IntError(e) => Some(e),
 			Self::FloatError(e) => Some(e),
@@ -146,7 +143,7 @@ impl std::error::Error for ParseArgError {
 }
 
 from_impl_to_enum!(
-	ParseArgError,
+	ParseOptError,
 	[std::num::ParseIntError, IntError],
 	[std::num::ParseFloatError, FloatError],
 	[std::str::ParseBoolError, BoolError]
@@ -178,7 +175,7 @@ pub fn parse_args<
 					.or_else(|| ctx.get_common_option_by_name_or_long_alias(opt_name));
 
 				if let Some(opt) = opt {
-					match opt.parse_with_error(opt_value, &arg) {
+					match opt.parse_with_error(opt_value) {
 						Ok(value) => ctx.add_parsed_option(opt.id(), value),
 						Err(err) => ctx.push_long_opt_error(arg, err),
 					}
@@ -199,7 +196,7 @@ pub fn parse_args<
 						.or_else(|| ctx.get_common_option_by_short_alias(&s));
 					if let Some(opt) = opt {
 						if next_c.is_none() {
-							match opt.parse_with_error(opt_value, &arg) {
+							match opt.parse_with_error(opt_value) {
 								Ok(value) => ctx.add_parsed_option(opt.id(), value),
 								Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
 							}
@@ -208,7 +205,7 @@ pub fn parse_args<
 							if opt.is_bool_option() {
 								ctx.add_parsed_option(opt.id(), opt.get_true_value());
 							} else {
-								match opt.parse_with_error("", &arg) {
+								match opt.parse_with_error("") {
 									Ok(value) => ctx.add_parsed_option(opt.id(), value),
 									Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
 								}

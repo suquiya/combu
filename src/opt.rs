@@ -1,13 +1,12 @@
 use crate::{
-	args::Arg,
 	from_impl_to_enum,
-	parse::{self, ParseArgError, ParseError},
+	parse::{self, ParseError, ParseOptError},
 };
 
 /// Struct for option setting's information
 /// オプション情報格納のための構造体です。
 #[derive(Debug)]
-pub struct Opt<Value = OptValue, ValueParseError = ParseArgError>
+pub struct Opt<Value = OptValue, ValueParseError = ParseOptError>
 where
 	ValueParseError: ParseError,
 	Value: ParsableOptValue,
@@ -56,10 +55,10 @@ pub trait ParsableOpt<OptValue, OptError: ParseError, Id = String> {
 	fn match_long_call(&self, target: &str) -> bool;
 
 	/// Parses the option value from a string.
-	fn parse(&self, value: &str, arg: &Arg) -> Option<OptValue>;
+	fn parse(&self, value: &str) -> Option<OptValue>;
 
 	/// Parses the option value from a string with error handling.
-	fn parse_with_error(&self, value: &str, arg: &Arg) -> Result<OptValue, OptError>;
+	fn parse_with_error(&self, value: &str) -> Result<OptValue, OptError>;
 
 	/// Returns option's value type name.
 	fn value_type_name(&self) -> &str;
@@ -103,11 +102,11 @@ impl<OptValue: ParsableOptValue, ParseError: parse::ParseError> ParsableOpt<OptV
 		&self.description
 	}
 
-	fn parse(&self, value: &str, _: &Arg) -> Option<OptValue> {
+	fn parse(&self, value: &str) -> Option<OptValue> {
 		(self.parser)(self, value)
 	}
 
-	fn parse_with_error(&self, value: &str, _: &Arg) -> Result<OptValue, ParseError> {
+	fn parse_with_error(&self, value: &str) -> Result<OptValue, ParseError> {
 		(self.parser_with_error)(self, value)
 	}
 

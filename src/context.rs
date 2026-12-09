@@ -1,39 +1,8 @@
 use crate::{
 	args::Arg,
 	opt::{Opt, ParsableOpt},
-	parse::{ParseArgError, ParseError},
+	parse::{ParseError, ParseOptError},
 };
-pub struct ErrorStorageItem<OptError: ParseError> {
-	pub arg: Arg,
-	pub short_pos: Option<usize>,
-	pub error: OptError,
-}
-
-impl<OptError: ParseError> ErrorStorageItem<OptError> {
-	pub fn new(arg: Arg, short_pos: Option<usize>, error: OptError) -> Self {
-		Self {
-			arg,
-			short_pos,
-			error,
-		}
-	}
-
-	pub fn with_short_pos(arg: Arg, short_pos: usize, error: OptError) -> Self {
-		Self {
-			arg,
-			short_pos: Some(short_pos),
-			error,
-		}
-	}
-
-	pub fn with_long_opt(arg: Arg, error: OptError) -> Self {
-		Self {
-			arg,
-			short_pos: None,
-			error,
-		}
-	}
-}
 
 /// Storage information for command execution.
 /// This storage raw args, non-flag args, flag values, and etc.
@@ -41,7 +10,7 @@ impl<OptError: ParseError> ErrorStorageItem<OptError> {
 /// フラグの値、たどってきたルートなどを保管する。
 pub struct Context<
 	OptValue = crate::opt::OptValue,
-	OptError: ParseError = ParseArgError,
+	OptError: ParseError = ParseOptError,
 	OptionItem: ParsableOpt<OptValue, OptError> = Opt<OptValue, OptError>,
 > {
 	/// args (almost raw, recoverable by using parser)
@@ -59,7 +28,7 @@ pub struct Context<
 	/// parsed options
 	pub parsed_options: Vec<(String, OptValue)>,
 	/// error info list
-	pub errors: Vec<ErrorStorageItem<OptError>>,
+	pub errors: Vec<(Arg, OptError, Option<usize>)>,
 }
 
 impl<OptValue, OptError: ParseError, OptionItem: ParsableOpt<OptValue, OptError>>
@@ -154,13 +123,11 @@ impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
 	}
 
 	fn push_long_opt_error(&mut self, arg: Arg, err: OptError) {
-		self.errors.push(ErrorStorageItem::with_long_opt(arg, err));
+		self.errors.push((arg, err, None));
 	}
 
 	fn push_short_opt_error(&mut self, arg: Arg, index: usize, err: OptError) {
-		self
-			.errors
-			.push(ErrorStorageItem::with_short_pos(arg, index, err));
+		self.errors.push((arg, err, Some(index)));
 	}
 
 	fn add_parsed_option(&mut self, opt: String, value: OptValue) {

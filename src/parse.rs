@@ -185,6 +185,67 @@ from_impl_to_enum!(
 	[std::str::ParseBoolError, BoolError]
 );
 
+macro_rules! parse_no_value {
+	(long, $opt: ident, $ctx: ident, $arg:ident) => {
+		parse_no_value!(common, $opt, $ctx, $arg, push_long_opt_error, $arg);
+	};
+	(short, $opt: ident, $ctx: ident, $arg: ident, $index: ident) => {
+		parse_no_value!(common, $opt, $ctx, $arg, push_short_opt_error, $arg.clone(),$index);
+	};
+	(common, $opt: ident, $ctx: ident, $arg: ident, $err_func: ident, $($ea:expr),*) => {
+		if $opt.is_bool_option() {
+			$ctx.add_parsed_option($opt.id(), $opt.get_true_value());
+		} else {
+			match $opt.parse_with_error("") {
+				Ok(value) => $ctx.add_parsed_option($opt.id(), value),
+				Err(err) => $ctx.$err_func($($ea),* ,err),
+			}
+		}
+	};
+}
+
+macro_rules! value_add {
+	($opt: ident, $ctx: ident, $narg: ident, $args: ident, $value:ident, $control: expr) => {
+		$ctx.add_parsed_option($opt.id(), $value);
+		$narg = $args.next();
+		$control
+	};
+}
+
+macro_rules! parse_next_arg_if_value {
+	($opt: ident, $ctx: ident, $arg: ident, $narg: ident, $args: ident,$config:ident, $control: expr) => {
+		if let Some(narg_inner) = &$narg {
+			if let Arg::Normal(inner) = narg_inner
+				&& let Some(value) = $opt.parse(inner)
+			{
+				value_add!($opt, $ctx, $narg, $args, value, $control);
+			} else if let Arg::LongOnly(opt_str) = narg_inner
+				&& $opt.get_possibility_long_option_like_value()
+				&& let Some(value) = $opt.parse(&restore_str_long_opt(opt_str, $config))
+			{
+				value_add!($opt, $ctx, $narg, $args, value, $control);
+			} else if let Arg::ShortOnly(opt_str) = narg_inner
+				&& $opt.get_possibility_short_option_like_value()
+				&& let Some(value) = $opt.parse(&restore_str_short_opt(opt_str, $config))
+			{
+				value_add!($opt, $ctx, $narg, $args, value, $control);
+			} else if let Arg::HasValueLong(opt_key, opt_value) = narg_inner
+				&& $opt.get_possibility_long_option_like_value()
+				&& let Some(value) = $opt.parse(&restore_str_long_opt_with_value(
+					opt_key, opt_value, $config,
+				)) {
+				value_add!($opt, $ctx, $narg, $args, value, $control);
+			} else if let Arg::HasValueShort(opt_key, opt_value) = narg_inner
+				&& $opt.get_possibility_short_option_like_value()
+				&& let Some(value) = $opt.parse(&restore_str_short_opt_with_value(
+					opt_key, opt_value, $config,
+				)) {
+				value_add!($opt, $ctx, $narg, $args, value, $control);
+			}
+		}
+	};
+}
+
 pub fn parse_args<
 	Cmd: RunnableCommand<OptVal, OptErr, OptItem, Ctx>,
 	Ctx: StorableContext<OptVal, OptErr, OptItem>,
@@ -203,18 +264,13 @@ pub fn parse_args<
 		narg = args.next();
 		match &arg {
 			Arg::Normal(_) => ctx.push_arg(arg),
-			Arg::HasValueLong(opt_key, opt_value) => {
-				let opt = get_long_opt(&cmd, &ctx, opt_key);
-
-				if let Some(opt) = opt {
-					match opt.parse_with_error(opt_value) {
-						Ok(value) => ctx.add_parsed_option(opt.id(), value),
-						Err(err) => ctx.push_long_opt_error(arg, err),
-					}
-				} else {
-					ctx.push_long_opt_error(arg, OptErr::unknown_option());
-				}
-			}
+			Arg::HasValueLong(opt_key, opt_value) => match get_long_opt(&cmd, &ctx, opt_key) {
+				Some(opt) => match opt.parse_with_error(opt_value) {
+					Ok(value) => ctx.add_parsed_option(opt.id(), value),
+					Err(err) => ctx.push_long_opt_error(arg, err),
+				},
+				None => ctx.push_long_opt_error(arg, OptErr::unknown_option()),
+			},
 			Arg::HasValueShort(opt_name_str, opt_value) => {
 				let mut opt_chars = opt_name_str.chars();
 
@@ -223,86 +279,32 @@ pub fn parse_args<
 				while let Some(s) = c {
 					let next_c = opt_chars.next();
 
-					let opt = get_short_opt(&cmd, &ctx, &s);
-					if let Some(opt) = opt {
-						if next_c.is_none() {
-							match opt.parse_with_error(opt_value) {
-								Ok(value) => ctx.add_parsed_option(opt.id(), value),
-								Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
-							}
-							break;
-						} else {
-							if opt.is_bool_option() {
-								ctx.add_parsed_option(opt.id(), opt.get_true_value());
-							} else {
-								match opt.parse_with_error("") {
-									Ok(value) => ctx.add_parsed_option(opt.id(), value),
-									Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
-								}
-							}
-						}
-					} else {
+					let Some(opt) = get_short_opt(&cmd, &ctx, &s) else {
 						ctx.push_short_opt_error(arg.clone(), i, OptErr::unknown_option());
+						continue;
+					};
+					if next_c.is_none() {
+						match opt.parse_with_error(opt_value) {
+							Ok(value) => ctx.add_parsed_option(opt.id(), value),
+							Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
+						}
+						break;
+					} else {
+						parse_no_value!(short, opt, ctx, arg, i);
 					}
 					c = next_c;
 					i += 1;
 				}
 			}
 			Arg::LongOnly(opt_key) => {
-				let opt = get_long_opt(&cmd, &ctx, opt_key);
-				if let Some(opt) = opt {
-					// nargによって分岐
-					// nargを値としてパースできればそれを値にして格納、現在のnargは値としてパース済みなので次に進めてcontinue
-					if let Some(narg_inner) = &narg {
-						if let Arg::Normal(inner) = narg_inner
-							&& let Some(value) = opt.parse(inner)
-						{
-							ctx.add_parsed_option(opt.id(), value);
-							narg = args.next();
-							continue;
-						} else if let Arg::LongOnly(opt_str) = narg_inner
-							&& opt.get_possibility_long_option_like_value()
-							&& let Some(value) = opt.parse(&restore_str_long_opt(opt_str, config))
-						{
-							ctx.add_parsed_option(opt.id(), value);
-							narg = args.next();
-							continue;
-						} else if let Arg::ShortOnly(opt_str) = narg_inner
-							&& opt.get_possibility_short_option_like_value()
-							&& let Some(value) = opt.parse(&restore_str_short_opt(opt_str, config))
-						{
-							ctx.add_parsed_option(opt.id(), value);
-							narg = args.next();
-							continue;
-						} else if let Arg::HasValueLong(opt_key, opt_value) = narg_inner
-							&& opt.get_possibility_long_option_like_value()
-							&& let Some(value) =
-								opt.parse(&restore_str_long_opt_with_value(opt_key, opt_value, config))
-						{
-							ctx.add_parsed_option(opt.id(), value);
-							narg = args.next();
-							continue;
-						} else if let Arg::HasValueShort(opt_key, opt_value) = narg_inner
-							&& opt.get_possibility_short_option_like_value()
-							&& let Some(value) = opt.parse(&restore_str_short_opt_with_value(
-								opt_key, opt_value, config,
-							)) {
-							ctx.add_parsed_option(opt.id(), value);
-							narg = args.next();
-							continue;
-						}
+				match get_long_opt(&cmd, &ctx, opt_key) {
+					Some(opt) => {
+						// nargを値としてパースできればそれを値にして格納、現在のnargは値としてパース済みなので次に進めてcontinue
+						parse_next_arg_if_value!(opt, ctx, arg, narg, args, config, continue);
+						// パースできなければ空文字を値としてパース、nargは進めず次のパースに回す
+						parse_no_value!(long, opt, ctx, arg);
 					}
-					// パースできなければ空文字を値としてパース、nargは進めず次のパースに回す
-					if opt.is_bool_option() {
-						ctx.add_parsed_option(opt.id(), opt.get_true_value());
-					} else {
-						match opt.parse_with_error("") {
-							Ok(value) => ctx.add_parsed_option(opt.id(), value),
-							Err(err) => ctx.push_long_opt_error(arg, err),
-						}
-					}
-				} else {
-					ctx.push_long_opt_error(arg, OptErr::unknown_option())
+					None => ctx.push_long_opt_error(arg, OptErr::unknown_option()),
 				}
 			}
 			Arg::ShortOnly(opt_str) => {
@@ -314,72 +316,18 @@ pub fn parse_args<
 				while let Some(s) = c {
 					let next_c = opt_chars.next();
 
-					let opt = get_short_opt(&cmd, &ctx, &s);
-					if let Some(opt) = opt {
-						if next_c.is_none() {
-							// 最終charのパース
-							if let Some(narg_inner) = &narg {
-								if let Arg::Normal(inner) = narg_inner
-									&& let Some(value) = opt.parse(inner)
-								{
-									ctx.add_parsed_option(opt.id(), value);
-									narg = args.next();
-									break;
-								} else if let Arg::LongOnly(opt_str) = narg_inner
-									&& opt.get_possibility_long_option_like_value()
-									&& let Some(value) = opt.parse(&restore_str_long_opt(opt_str, config))
-								{
-									ctx.add_parsed_option(opt.id(), value);
-									narg = args.next();
-									break;
-								} else if let Arg::ShortOnly(opt_str) = narg_inner
-									&& opt.get_possibility_short_option_like_value()
-									&& let Some(value) = opt.parse(&restore_str_short_opt(opt_str, config))
-								{
-									ctx.add_parsed_option(opt.id(), value);
-									narg = args.next();
-									break;
-								} else if let Arg::HasValueLong(opt_key, opt_value) = narg_inner
-									&& opt.get_possibility_long_option_like_value()
-									&& let Some(value) = opt
-										.parse(&restore_str_long_opt_with_value(opt_key, opt_value, config))
-								{
-									ctx.add_parsed_option(opt.id(), value);
-									narg = args.next();
-									break;
-								} else if let Arg::HasValueShort(opt_key, opt_value) = narg_inner
-									&& opt.get_possibility_short_option_like_value()
-									&& let Some(value) = opt.parse(&restore_str_short_opt_with_value(
-										opt_key, opt_value, config,
-									)) {
-									ctx.add_parsed_option(opt.id(), value);
-									narg = args.next();
-									break;
-								}
-							}
-
-							// パースできなければ空文字を値としてパース、nargは進めず次のパースに回す
-							if opt.is_bool_option() {
-								ctx.add_parsed_option(opt.id(), opt.get_true_value());
-							} else {
-								match opt.parse_with_error("") {
-									Ok(value) => ctx.add_parsed_option(opt.id(), value),
-									Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
-								}
-							}
-							break;
-						} else {
-							if opt.is_bool_option() {
-								ctx.add_parsed_option(opt.id(), opt.get_true_value());
-							} else {
-								match opt.parse_with_error("") {
-									Ok(value) => ctx.add_parsed_option(opt.id(), value),
-									Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
-								}
-							}
-						}
-					} else {
+					let Some(opt) = get_short_opt(&cmd, &ctx, &s) else {
 						ctx.push_short_opt_error(arg.clone(), i, OptErr::unknown_option());
+						continue;
+					};
+					if next_c.is_none() {
+						// 最終charのパース、nargを値としてパースできればそれを値にして格納、現在のnargは値としてパース済みなので次に進めてbreak
+						parse_next_arg_if_value!(opt, ctx, arg, narg, args, config, break);
+						// パースできなければ空文字を値としてパース、nargは進めず次のパースに回す
+						parse_no_value!(short, opt, ctx, arg, i);
+						break;
+					} else {
+						parse_no_value!(short, opt, ctx, arg, i);
 					}
 					c = next_c;
 					i += 1;

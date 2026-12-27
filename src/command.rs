@@ -5,7 +5,7 @@ use crate::{
 	context::{Context, StorableContext},
 	describer::Describer,
 	opt::{Opt, OptValue, ParsableOpt},
-	parse::{ParseConfig, ParseError, ParseOptError, parse_to_exe_path_and_middle_args},
+	parse::{ParseConfig, ParseError, ParseOptError, parse_args, parse_to_exe_path_and_middle_args},
 };
 
 /// The struct for command information store and command execution
@@ -213,9 +213,9 @@ pub trait RunnableCommand<
 	fn run_with_parse_config<T: Iterator<Item = String>>(
 		self,
 		mut args: T,
-		parser: ParseConfig,
+		parse_config: ParseConfig,
 	) -> ActionResult<Self, Ctx> {
-		let (exe_path, middle_args) = parse_to_exe_path_and_middle_args(&mut args, &parser)
+		let (exe_path, middle_args) = parse_to_exe_path_and_middle_args(&mut args, &parse_config)
 			.ok_or_else(|| {
 				let message = "Failed to parse exe path and arguments".to_string();
 				let kind = crate::action::ActionErrorKind::Unexpected;
@@ -224,14 +224,18 @@ pub trait RunnableCommand<
 		// Create a new context with the parsed arguments and exe path.
 		// Self has common_options and name, so we don't pass them to the context (run_with_context also has self).
 		// コンテキストを作成する。selfにcommon_optionsとnameがあるので、contextに渡さない(`run_with_context`もselfもちであるので)で処理する
-		self.run_with_context(Ctx::with_init_base(middle_args, exe_path, vec![], vec![]))
+		self.run_with_context(
+			Ctx::with_init_base(middle_args, exe_path, vec![], vec![]),
+			parse_config,
+		)
 	}
 
 	/// Runs the command with the given context.
-	fn run_with_context(self, context: Ctx) -> ActionResult<Self, Ctx> {
+	fn run_with_context(self, context: Ctx, parse_config: ParseConfig) -> ActionResult<Self, Ctx> {
 		if self.sub().is_empty() {
 			// If there are no subcommands, parse the options and run the action of the current command.
-			self.run_action(context)
+			let (cmd, context) = parse_args(self, context, &parse_config);
+			cmd.run_action(context)
 		} else {
 			todo!()
 			// // If there are subcommands, check if the first argument matches a subcommand.

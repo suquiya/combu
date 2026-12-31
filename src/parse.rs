@@ -69,20 +69,29 @@ pub fn parse_to_exe_path_and_middle_args<T: Iterator<Item = String>>(
 
 /// Parses a sequence of arguments using the `arg_middle_parse` method.
 pub fn args_middle_parse<T: Iterator<Item = String>>(iter: T, config: &ParseConfig) -> Vec<Arg> {
-	iter.map(|arg| arg_middle_parse(arg, config)).collect()
+	let long_opt_prefix_len = config.long_opt_prefix.len();
+	let opt_prefix_pattern_len = config.opt_prefix_pattern.len_utf8();
+	iter
+		.map(|arg| arg_middle_parse(arg, config, long_opt_prefix_len, opt_prefix_pattern_len))
+		.collect()
 }
 
 /// Parses a single argument string into an `Arg` enum variant.
-pub fn arg_middle_parse(arg: String, config: &ParseConfig) -> Arg {
+pub fn arg_middle_parse(
+	arg: String,
+	config: &ParseConfig,
+	long_opt_prefix_len: usize,
+	opt_prefix_pattern_len: usize,
+) -> Arg {
 	if arg.starts_with(config.long_opt_prefix.as_str()) {
-		let stripped = &arg[config.long_opt_prefix.len()..];
+		let stripped = &arg[long_opt_prefix_len..];
 		if stripped.is_empty() {
 			Arg::normal(arg)
 		} else {
 			match stripped.find(config.equal_symbol) {
 				Some(eq_pos) => Arg {
 					raw: arg,
-					arg_type_info: ArgTypeInfo::HasValueLong(eq_pos),
+					arg_type_info: ArgTypeInfo::HasValueLong(long_opt_prefix_len + eq_pos),
 				},
 				None => Arg {
 					raw: arg,
@@ -91,14 +100,14 @@ pub fn arg_middle_parse(arg: String, config: &ParseConfig) -> Arg {
 			}
 		}
 	} else if arg.starts_with(config.opt_prefix_pattern) {
-		let stripped = &arg[config.opt_prefix_pattern.len_utf8()..];
+		let stripped = &arg[opt_prefix_pattern_len..];
 		if stripped.is_empty() {
 			Arg::normal(arg)
 		} else {
 			match stripped.find(config.equal_symbol) {
 				Some(eq_pos) => Arg {
 					raw: arg,
-					arg_type_info: ArgTypeInfo::HasValueShort(eq_pos),
+					arg_type_info: ArgTypeInfo::HasValueShort(opt_prefix_pattern_len + eq_pos),
 				},
 				None => Arg {
 					raw: arg,
@@ -109,42 +118,6 @@ pub fn arg_middle_parse(arg: String, config: &ParseConfig) -> Arg {
 	} else {
 		Arg::normal(arg)
 	}
-}
-
-pub fn restore_str_long_opt_with_value(
-	opt_name: &str,
-	opt_value: &str,
-	config: &ParseConfig,
-) -> String {
-	let mut str = config.long_opt_prefix.clone();
-	str.push_str(opt_name);
-	str.push(config.equal_symbol);
-	str.push_str(opt_value);
-	str
-}
-
-pub fn restore_str_long_opt(opt_name: &str, config: &ParseConfig) -> String {
-	let mut str = config.long_opt_prefix.clone();
-	str.push_str(opt_name);
-	str
-}
-
-pub fn restore_str_short_opt_with_value(
-	opt_name: &str,
-	opt_value: &str,
-	config: &ParseConfig,
-) -> String {
-	let mut str = config.opt_prefix_pattern.to_string();
-	str.push_str(opt_name);
-	str.push(config.equal_symbol);
-	str.push_str(opt_value);
-	str
-}
-
-pub fn restore_str_short_opt(opt_name: &str, config: &ParseConfig) -> String {
-	let mut str = config.opt_prefix_pattern.to_string();
-	str.push_str(opt_name);
-	str
 }
 
 pub trait ParseError: std::error::Error {
@@ -271,6 +244,8 @@ pub fn parse_args<
 	let (mut ctx, args) = ctx.split_args();
 	let mut args = args.into_iter();
 	let long_opt_prefix_len = config.long_opt_prefix.len();
+	let short_opt_prefix_len = config.opt_prefix_pattern.len_utf8();
+	let eq_len = config.equal_symbol.len_utf8();
 	let mut narg = args.next();
 	while let Some(arg) = narg {
 		narg = args.next();
@@ -278,7 +253,7 @@ pub fn parse_args<
 			ArgTypeInfo::Normal => ctx.push_arg(arg),
 			ArgTypeInfo::HasValueLong(eq_pos) => {
 				match get_long_opt(&cmd, &ctx, &arg.raw[long_opt_prefix_len..eq_pos]) {
-					Some(opt) => match opt.parse_with_error(&arg.raw[eq_pos + 1..]) {
+					Some(opt) => match opt.parse_with_error(&arg.raw[eq_pos + eq_len..]) {
 						Ok(value) => ctx.add_parsed_option(opt.id(), value),
 						Err(err) => ctx.push_long_opt_error(arg, err),
 					},
@@ -286,7 +261,7 @@ pub fn parse_args<
 				}
 			}
 			ArgTypeInfo::HasValueShort(eq_pos) => {
-				let mut opt_chars = arg.raw[1..eq_pos].chars();
+				let mut opt_chars = arg.raw[short_opt_prefix_len..eq_pos].chars();
 
 				let mut c = opt_chars.next();
 				let mut i = 0;
@@ -300,7 +275,7 @@ pub fn parse_args<
 						continue;
 					};
 					if next_c.is_none() {
-						match opt.parse_with_error(&arg.raw[eq_pos + 1..]) {
+						match opt.parse_with_error(&arg.raw[eq_pos + eq_len..]) {
 							Ok(value) => ctx.add_parsed_option(opt.id(), value),
 							Err(err) => ctx.push_short_opt_error(arg.clone(), i, err),
 						}
@@ -344,6 +319,7 @@ pub fn parse_args<
 					if next_c.is_none() {
 						// 最終charのパース、nargを値としてパースできればそれを値にして格納、現在のnargは値としてパース済みなので次に進めてbreak
 						parse_next_arg_if_value!(opt, ctx, narg, config,
+							 narg = args.next();
 							 break;
 						);
 						// パースできなければ空文字を値としてパース、nargは進めず次のパースに回す

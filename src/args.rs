@@ -7,9 +7,10 @@ pub struct Arg {
 	pub arg_type_info: ArgTypeInfo,
 }
 
-/// ロングフラグPrefixのデータはパース時にParseConfigが持っているので持つ位置はEqの位置だけでよい
 type EqPos = usize;
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
+/// Argの情報
+/// ロングフラグPrefixのデータはパース時に`ParseConfig`が持っているので持つ位置はEqの位置だけでよい
 pub enum ArgTypeInfo {
 	/// A normal argument without any flag prefix.
 	Normal,

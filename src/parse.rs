@@ -295,6 +295,8 @@ pub fn parse_args<
 
 					let Some(opt) = get_short_opt(&cmd, &ctx, &s) else {
 						ctx.push_short_opt_error(arg.clone(), i, OptErr::unknown_option());
+						c = next_c;
+						i += 1;
 						continue;
 					};
 					if next_c.is_none() {
@@ -342,7 +344,6 @@ pub fn parse_args<
 					if next_c.is_none() {
 						// 最終charのパース、nargを値としてパースできればそれを値にして格納、現在のnargは値としてパース済みなので次に進めてbreak
 						parse_next_arg_if_value!(opt, ctx, narg, config,
-							 c = next_c;
 							 break;
 						);
 						// パースできなければ空文字を値としてパース、nargは進めず次のパースに回す

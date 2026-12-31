@@ -1,14 +1,34 @@
 /// Represents a middle-parsed command argument.
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
-pub enum Arg {
+pub struct Arg {
+	/// The raw(original) argument string.
+	pub raw: String,
+	/// The argument type information.
+	pub arg_type_info: ArgTypeInfo,
+}
+
+/// ロングフラグPrefixのデータはパース時にParseConfigが持っているので持つ位置はEqの位置だけでよい
+type EqPos = usize;
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+pub enum ArgTypeInfo {
 	/// A normal argument without any flag prefix.
-	Normal(String),
+	Normal,
 	/// A long-only argument prefixed with long flag's prefix.
-	LongOnly(String),
+	LongOnly,
 	/// A long argument with a value, prefixed with long flag's prefix.
-	HasValueLong(String, String),
+	HasValueLong(EqPos),
 	/// A short-only argument prefixed with short flag's prefix.
-	ShortOnly(String),
+	ShortOnly,
 	/// A short argument with a value, prefixed with short flag's prefix.
-	HasValueShort(String, String),
+	HasValueShort(EqPos),
+}
+
+impl Arg {
+	/// Creates a new normal `Arg` with the given raw argument string.
+	pub fn normal(raw: String) -> Self {
+		Self {
+			raw,
+			arg_type_info: ArgTypeInfo::Normal,
+		}
+	}
 }

@@ -1,5 +1,5 @@
 use crate::{
-	args::{Arg, ArgTypeInfo},
+	args::{Arg, ArgKind},
 	command::RunnableCommand,
 	context::StorableContext,
 	from_impl_to_enum,
@@ -91,11 +91,11 @@ pub fn arg_middle_parse(
 			match stripped.find(config.equal_symbol) {
 				Some(eq_pos) => Arg {
 					raw: arg,
-					arg_type_info: ArgTypeInfo::HasValueLong(long_opt_prefix_len + eq_pos),
+					arg_type_info: ArgKind::HasValueLong(long_opt_prefix_len + eq_pos),
 				},
 				None => Arg {
 					raw: arg,
-					arg_type_info: ArgTypeInfo::LongOnly,
+					arg_type_info: ArgKind::LongOnly,
 				},
 			}
 		}
@@ -107,11 +107,11 @@ pub fn arg_middle_parse(
 			match stripped.find(config.equal_symbol) {
 				Some(eq_pos) => Arg {
 					raw: arg,
-					arg_type_info: ArgTypeInfo::HasValueShort(opt_prefix_pattern_len + eq_pos),
+					arg_type_info: ArgKind::HasValueShort(opt_prefix_pattern_len + eq_pos),
 				},
 				None => Arg {
 					raw: arg,
-					arg_type_info: ArgTypeInfo::ShortOnly,
+					arg_type_info: ArgKind::ShortOnly,
 				},
 			}
 		}
@@ -203,22 +203,22 @@ macro_rules! value_add {
 }
 
 macro_rules! parse_next_arg_if_value {
-	($opt: ident, $ctx: ident, $narg: ident, $config:ident, $($control: expr);*;) => {
+	($opt: ident, $ctx: ident, $narg: ident, $($control: expr);*;) => {
 		if let Some(narg_inner) = &$narg {
 			match narg_inner.arg_type_info {
-				ArgTypeInfo::Normal => {
+				ArgKind::Normal => {
 					if let Some(value) = $opt.parse(&narg_inner.raw) {
 						value_add!($opt, $ctx, value,$($control);*;);
 					}
 				}
-				ArgTypeInfo::LongOnly | ArgTypeInfo::HasValueLong(_) => {
+				ArgKind::LongOnly | ArgKind::HasValueLong(_) => {
 					if $opt.get_possibility_long_option_like_value()
 						&& let Some(value) = $opt.parse(&narg_inner.raw)
 					{
 						value_add!($opt, $ctx, value,$($control);*;);
 					}
 				}
-				ArgTypeInfo::ShortOnly | ArgTypeInfo::HasValueShort(_) => {
+				ArgKind::ShortOnly | ArgKind::HasValueShort(_) => {
 					if $opt.get_possibility_short_option_like_value()
 						&& let Some(value) = $opt.parse(&narg_inner.raw)
 					{
@@ -250,8 +250,8 @@ pub fn parse_args<
 	while let Some(arg) = narg {
 		narg = args.next();
 		match arg.arg_type_info {
-			ArgTypeInfo::Normal => ctx.push_arg(arg),
-			ArgTypeInfo::HasValueLong(eq_pos) => {
+			ArgKind::Normal => ctx.push_arg(arg),
+			ArgKind::HasValueLong(eq_pos) => {
 				match get_long_opt(&cmd, &ctx, &arg.raw[long_opt_prefix_len..eq_pos]) {
 					Some(opt) => match opt.parse_with_error(&arg.raw[eq_pos + eq_len..]) {
 						Ok(value) => ctx.add_parsed_option(opt.id(), value),
@@ -260,7 +260,7 @@ pub fn parse_args<
 					None => ctx.push_long_opt_error(arg, OptErr::unknown_option()),
 				}
 			}
-			ArgTypeInfo::HasValueShort(eq_pos) => {
+			ArgKind::HasValueShort(eq_pos) => {
 				let mut opt_chars = arg.raw[short_opt_prefix_len..eq_pos].chars();
 
 				let mut c = opt_chars.next();
@@ -287,11 +287,11 @@ pub fn parse_args<
 					i += 1;
 				}
 			}
-			ArgTypeInfo::LongOnly => {
+			ArgKind::LongOnly => {
 				match get_long_opt(&cmd, &ctx, &arg.raw[long_opt_prefix_len..]) {
 					Some(opt) => {
 						// nargを値としてパースできればそれを値にして格納、現在のnargは値としてパース済みなので次に進めてcontinue
-						parse_next_arg_if_value!(opt, ctx, narg, config,
+						parse_next_arg_if_value!(opt, ctx, narg,
 							 narg = args.next();
 							 continue;
 						);
@@ -301,7 +301,7 @@ pub fn parse_args<
 					None => ctx.push_long_opt_error(arg, OptErr::unknown_option()),
 				}
 			}
-			ArgTypeInfo::ShortOnly => {
+			ArgKind::ShortOnly => {
 				let mut opt_chars = arg.raw[short_opt_prefix_len..].chars();
 
 				let mut c = opt_chars.next();
@@ -318,7 +318,7 @@ pub fn parse_args<
 					};
 					if next_c.is_none() {
 						// 最終charのパース、nargを値としてパースできればそれを値にして格納、現在のnargは値としてパース済みなので次に進めてbreak
-						parse_next_arg_if_value!(opt, ctx, narg, config,
+						parse_next_arg_if_value!(opt, ctx, narg,
 							 narg = args.next();
 							 break;
 						);

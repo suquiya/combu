@@ -302,7 +302,7 @@ pub fn parse_args<
 				}
 			}
 			ArgTypeInfo::ShortOnly => {
-				let mut opt_chars = arg.raw[1..].chars();
+				let mut opt_chars = arg.raw[short_opt_prefix_len..].chars();
 
 				let mut c = opt_chars.next();
 				let mut i = 0;

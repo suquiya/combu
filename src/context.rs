@@ -152,6 +152,10 @@ impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
 		self.parsed_options.push((opt, value));
 	}
 
+	fn add_common_options(&mut self, common_options: Vec<OptItem>) {
+		self.common_options.push(common_options);
+	}
+
 	fn get_common_option_by_name_or_long_alias(&self, long_option: &str) -> Option<&OptItem> {
 		self.common_options.iter().rev().find_map(|common_options| {
 			common_options

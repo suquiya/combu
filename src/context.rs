@@ -74,6 +74,13 @@ pub trait StorableContext<
 	/// Splits the args from the context and returns a tuple of the context and args (implement trait `IntoIterator<Item = Arg>`).
 	fn split_args(self) -> (Self, impl IntoIterator<Item = Arg>);
 
+	/// Returns Args
+	fn args(&self) -> impl Iterator<Item = &Arg>;
+
+	/// Remove Arg at specified index and return it.
+	/// If out of bounds, it will panic.
+	fn remove_args(&mut self, index: usize) -> Arg;
+
 	/// Returns the exe path.
 	fn exe_path(&self) -> &str;
 	/// Gets the common option by name or long alias. Returns `None` if no match found.
@@ -108,6 +115,14 @@ impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
 	fn split_args(mut self) -> (Self, impl IntoIterator<Item = Arg>) {
 		let args = std::mem::take(&mut self.args);
 		(self, args)
+	}
+
+	fn args(&self) -> impl Iterator<Item = &Arg> {
+		self.args.iter()
+	}
+
+	fn remove_args(&mut self, index: usize) -> Arg {
+		self.args.remove(index)
 	}
 
 	fn push_arg(&mut self, arg: Arg) {

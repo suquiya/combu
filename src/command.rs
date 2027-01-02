@@ -231,36 +231,39 @@ pub trait RunnableCommand<
 	}
 
 	/// Runs the command with the given context.
-	fn run_with_context(self, context: Ctx, parse_config: ParseConfig) -> ActionResult<Self, Ctx> {
+	fn run_with_context(
+		mut self,
+		context: Ctx,
+		parse_config: ParseConfig,
+	) -> ActionResult<Self, Ctx> {
 		if self.sub().is_empty() {
 			// If there are no subcommands, parse the options and run the action of the current command.
 			let (cmd, context) = parse_args(self, context, &parse_config);
 			cmd.run_action(context)
 		} else {
-			todo!()
-			// // If there are subcommands, check if the first argument matches a subcommand.
-			// if let Some(arg) = context.args().next() {
-			// 	if let Some((subcommand, _)) = self.take_sub(arg) {
-			// 		// If a matching subcommand is found, run it with the remaining arguments.
-			// 		let mut new_context = context;
-			// 		new_context.pop_front_arg();
-			// 		subcommand.run_with_context(new_context)
-			// 	} else {
-			// 		// If no matching subcommand is found, run the action of the current command.
-			// 		if let Some(action) = self.action() {
-			// 			action(self, context)
-			// 		} else {
-			// 			done!()
-			// 		}
-			// 	}
-			// } else {
-			// 	// If there are no arguments left, run the action of the current command.
-			// 	if let Some(action) = self.action() {
-			// 		action(self, context)
-			// 	} else {
-			// 		done!()
-			// 	}
-			// }
+			// サブコマンドが指定されているかチェックする
+			// 一番最初のNormal Argを探し、マッチしない場合、その前に値なしフラグがあるならフラグの値の可能性ありとして次を探す
+			let mut args_iter = context.args();
+			let arg = args_iter.next();
+			// ひとまず最初のArgの処理を実装
+			if let Some(arg_inner) = arg {
+				if arg_inner.arg_type_info == crate::args::ArgKind::Normal {
+					// 最初のArgがNormalの場合、サブコマンドの可能性あり
+					let sub_cmd_name = &arg_inner.raw;
+					if let Some((sub_cmd, _index)) = self.take_sub(sub_cmd_name) {
+						// サブコマンドが見つかった場合、サブコマンドに処理を委譲する
+						return sub_cmd.run_with_context(context, parse_config);
+					} else {
+						// サブコマンドが見つからなかった場合、現在のコマンドのアクションを実行する
+						return self.run_action(context);
+					}
+				} else {
+					// 最初のArgがNormalでない場合、現在のコマンドのアクションを実行する
+					return self.run_action(context);
+				}
+			} else {
+				self.run_action(context)
+			}
 		}
 	}
 

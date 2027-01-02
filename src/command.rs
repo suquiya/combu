@@ -2,6 +2,7 @@ use std::fmt::Debug;
 
 use crate::{
 	action::{Action, ActionResult},
+	args::ArgKind,
 	context::{Context, StorableContext},
 	describer::Describer,
 	opt::{Opt, OptValue, ParsableOpt},
@@ -149,26 +150,34 @@ pub trait RunnableCommand<
 	fn name(&self) -> &str;
 
 	/// Returns the alias of the command.
-	fn alias(&self) -> &[String];
+	fn alias(&self) -> impl Iterator<Item = &String>;
 
 	/// Returns the subcommands of the command.
-	fn sub(&self) -> &[Self];
+	fn sub(&self) -> impl Iterator<Item = &Self>;
+
+	/// Return true if self has no subcommands.
+	fn no_sub(&self) -> bool {
+		self.sub().next().is_none()
+	}
+
+	/// Returns true if matches the command name or alias.
+	fn matches_name_or_alias(&self, target: &str) -> bool {
+		self.name() == target || self.alias().any(|alias| alias == target)
+	}
 
 	/// Returns subcommand position specified by name or alias.
 	fn index_sub(&self, name: &str) -> Option<usize> {
-		self
-			.sub()
-			.iter()
-			.position(|sub| sub.name() == name || sub.alias().contains(&name.to_string()))
+		self.sub().position(|sub| sub.matches_name_or_alias(name))
 	}
 
 	/// Removes the subcommand from the command and returns it.
-	fn take_sub_by_index(&mut self, index: usize) -> Option<Self>;
+	/// If index is out of bounds, it will panic.
+	fn take_sub_by_index(&mut self, index: usize) -> Self;
 
 	/// Returns subcommand specified by name or alias.
 	fn take_sub(&mut self, name: &str) -> Option<(Self, usize)> {
 		let index = self.index_sub(name)?;
-		Some((self.take_sub_by_index(index)?, index))
+		Some((self.take_sub_by_index(index), index))
 	}
 
 	/// Get match local option for long command name or long alias. Returns `None` if no match found.
@@ -230,39 +239,77 @@ pub trait RunnableCommand<
 		)
 	}
 
+	/// Returns index of subcommand and its argument index in the context if found. Otherwise returns None.
+	fn find_sub_index(&self, context: &Ctx) -> Option<(usize, usize)> {
+		let mut args_iter = context.args();
+		args_iter.next().and_then(|first_arg| {
+			if first_arg.arg_type_info == ArgKind::Normal {
+				// 最初のArgがNormalの場合、サブコマンドの可能性あり
+				let sub_cmd_name = &first_arg.raw;
+				self.index_sub(sub_cmd_name).map(|index| (index, 0))
+			} else {
+				let mut parg = first_arg;
+				let mut i: usize = 0;
+				for arg in args_iter {
+					if arg.arg_type_info == ArgKind::Normal {
+						// Normal Argが見つかった場合、サブコマンドの可能性あり
+						let sub_cmd_name = &arg.raw;
+						match self.index_sub(sub_cmd_name) {
+							Some(sub_index) => return Some((sub_index, i)),
+							None => match parg.arg_type_info {
+								ArgKind::LongOnly | ArgKind::ShortOnly => {
+									// Normal Argがフラグの値である可能性があるときは次を探す
+									parg = arg;
+									i += 1;
+								}
+								_ => {
+									// そうでないならサブコマンドにマッチするものはなかったとしてNone
+									return None;
+								}
+							},
+						}
+					} else {
+						parg = arg;
+						i += 1;
+					}
+				}
+				None
+			}
+		})
+	}
+
 	/// Runs the command with the given context.
 	fn run_with_context(
 		mut self,
-		context: Ctx,
+		mut context: Ctx,
 		parse_config: ParseConfig,
 	) -> ActionResult<Self, Ctx> {
-		if self.sub().is_empty() {
+		if self.no_sub() {
 			// If there are no subcommands, parse the options and run the action of the current command.
 			let (cmd, context) = parse_args(self, context, &parse_config);
 			cmd.run_action(context)
 		} else {
 			// サブコマンドが指定されているかチェックする
 			// 一番最初のNormal Argを探し、マッチしない場合、その前に値なしフラグがあるならフラグの値の可能性ありとして次を探す
-			let mut args_iter = context.args();
-			let arg = args_iter.next();
+			// なお簡単のため、上記についてはget_option等でフラグを照らし合わせずArgKindのみで判定する
+
 			// ひとまず最初のArgの処理を実装
-			if let Some(arg_inner) = arg {
-				if arg_inner.arg_type_info == crate::args::ArgKind::Normal {
-					// 最初のArgがNormalの場合、サブコマンドの可能性あり
-					let sub_cmd_name = &arg_inner.raw;
-					if let Some((sub_cmd, _index)) = self.take_sub(sub_cmd_name) {
-						// サブコマンドが見つかった場合、サブコマンドに処理を委譲する
-						return sub_cmd.run_with_context(context, parse_config);
-					} else {
-						// サブコマンドが見つからなかった場合、現在のコマンドのアクションを実行する
-						return self.run_action(context);
-					}
-				} else {
-					// 最初のArgがNormalでない場合、現在のコマンドのアクションを実行する
-					return self.run_action(context);
+			match self.find_sub_index(&context) {
+				Some((sub_index, arg_index)) => {
+					// サブコマンドが見つかった場合、サブコマンドを取り出して、そのサブコマンドに処理を委譲する
+					let sub_cmd = self.take_sub_by_index(sub_index);
+
+					// サブコマンドの名前のArgを削除する
+					let _ = context.remove_args(arg_index);
+					context.add_route(self.name().to_string());
+					context.add_common_options(self.take_common_options());
+
+					sub_cmd.run_with_context(context, parse_config)
 				}
-			} else {
-				self.run_action(context)
+				None => {
+					let (cmd, context) = parse_args(self, context, &parse_config);
+					cmd.run_action(context)
+				}
 			}
 		}
 	}
@@ -297,20 +344,20 @@ impl<
 		&self.name
 	}
 
-	fn alias(&self) -> &[String] {
-		&self.alias
+	fn alias(&self) -> impl Iterator<Item = &String> {
+		self.alias.iter()
 	}
 
-	fn sub(&self) -> &[Self] {
-		&self.sub
+	fn sub(&self) -> impl Iterator<Item = &Self> {
+		self.sub.iter()
 	}
 
-	fn take_sub_by_index(&mut self, index: usize) -> Option<Self> {
-		if index < self.sub.len() {
-			Some(self.sub.swap_remove(index))
-		} else {
-			None
-		}
+	fn no_sub(&self) -> bool {
+		self.sub.is_empty()
+	}
+
+	fn take_sub_by_index(&mut self, index: usize) -> Self {
+		self.sub.swap_remove(index)
 	}
 
 	fn take_common_options(&mut self) -> Vec<OptItem> {

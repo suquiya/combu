@@ -92,6 +92,9 @@ pub trait StorableContext<
 	fn push_arg(&mut self, arg: Arg);
 	/// Returns the command name routes.
 	fn add_route(&mut self, route_name: String);
+	/// Add common option to common options. Mainly for push common options in parsing.
+	fn add_common_options(&mut self, common_options: Vec<OptItem>);
+
 	/// Adds the given parsed option to the context.
 	fn add_parsed_option(&mut self, opt: OptId, value: OptValue);
 	/// Pushes the given error to the context.

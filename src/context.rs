@@ -21,9 +21,9 @@ pub struct Context<
 	/// exe path
 	/// This is the first arg of `raw_args`, and is moved to here in parsing
 	pub exe_path: String,
-	/// command name routes from root to end
+	/// command name routes from root to end's parent command.
 	pub routes: Vec<String>,
-	/// common options of now command and inherited
+	/// common options of inherited
 	pub common_options: Vec<Vec<OptionItem>>,
 	/// parsed options
 	pub parsed_options: Vec<(String, OptValue)>,
@@ -38,7 +38,7 @@ impl<OptValue, OptError: ParseError, OptionItem: ParsableOpt<OptValue, OptError>
 	pub fn new(
 		args: Vec<Arg>,
 		exe_path: String,
-		common_options: Vec<OptionItem>,
+		common_options: Vec<Vec<OptionItem>>,
 		routes: Vec<String>,
 	) -> Self {
 		let raw_args = args;
@@ -48,10 +48,15 @@ impl<OptValue, OptError: ParseError, OptionItem: ParsableOpt<OptValue, OptError>
 			args,
 			exe_path,
 			routes,
-			common_options: vec![common_options],
+			common_options,
 			parsed_options: vec![],
 			errors: vec![],
 		}
+	}
+
+	/// Returns arg's slice
+	pub fn args_slice(&self) -> &[Arg] {
+		&self.args
 	}
 }
 
@@ -67,7 +72,7 @@ pub trait StorableContext<
 	fn with_init_base(
 		args: Vec<Arg>,
 		exe_path: String,
-		init_common_options: Vec<OptItem>,
+		init_common_options: Vec<Vec<OptItem>>,
 		routes: Vec<String>,
 	) -> Self;
 
@@ -109,7 +114,7 @@ impl<OptValue, OptError: ParseError, OptItem: ParsableOpt<OptValue, OptError>>
 	fn with_init_base(
 		args: Vec<Arg>,
 		exe_path: String,
-		init_common_options: Vec<OptItem>,
+		init_common_options: Vec<Vec<OptItem>>,
 		routes: Vec<String>,
 	) -> Self {
 		Self::new(args, exe_path, init_common_options, routes)

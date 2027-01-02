@@ -150,14 +150,14 @@ pub trait RunnableCommand<
 	fn name(&self) -> &str;
 
 	/// Returns the alias of the command.
-	fn alias(&self) -> impl Iterator<Item = &String>;
+	fn alias(&self) -> impl ExactSizeIterator<Item = &String>;
 
 	/// Returns the subcommands of the command.
-	fn sub(&self) -> impl Iterator<Item = &Self>;
+	fn sub(&self) -> impl ExactSizeIterator<Item = &Self>;
 
 	/// Return true if self has no subcommands.
 	fn no_sub(&self) -> bool {
-		self.sub().next().is_none()
+		self.sub().len() == 0
 	}
 
 	/// Returns true if matches the command name or alias.
@@ -242,36 +242,28 @@ pub trait RunnableCommand<
 	/// Returns index of subcommand and its argument index in the context if found. Otherwise returns None.
 	fn find_sub_index(&self, context: &Ctx) -> Option<(usize, usize)> {
 		let mut args_iter = context.args();
+		// forでまとめてもよいが、最初にサブコマンドがある場合にほかのチェック処理を通るのが無駄に思えるのでこの形に
 		args_iter.next().and_then(|first_arg| {
 			if first_arg.arg_type_info == ArgKind::Normal {
 				// 最初のArgがNormalの場合、サブコマンドの可能性あり
-				let sub_cmd_name = &first_arg.raw;
-				self.index_sub(sub_cmd_name).map(|index| (index, 0))
+				self.index_sub(&first_arg.raw).map(|index| (index, 0))
 			} else {
 				let mut parg = first_arg;
-				let mut i: usize = 0;
-				for arg in args_iter {
+				for (i, arg) in (1..).zip(args_iter) {
 					if arg.arg_type_info == ArgKind::Normal {
 						// Normal Argが見つかった場合、サブコマンドの可能性あり
-						let sub_cmd_name = &arg.raw;
-						match self.index_sub(sub_cmd_name) {
+						match self.index_sub(&arg.raw) {
 							Some(sub_index) => return Some((sub_index, i)),
 							None => match parg.arg_type_info {
-								ArgKind::LongOnly | ArgKind::ShortOnly => {
-									// Normal Argがフラグの値である可能性があるときは次を探す
-									parg = arg;
-									i += 1;
-								}
+								ArgKind::LongOnly | ArgKind::ShortOnly => {}
 								_ => {
 									// そうでないならサブコマンドにマッチするものはなかったとしてNone
 									return None;
 								}
 							},
 						}
-					} else {
-						parg = arg;
-						i += 1;
 					}
+					parg = arg;
 				}
 				None
 			}
@@ -333,27 +325,20 @@ pub trait RunnableCommand<
 	}
 }
 
-impl<
-	OptVal,
-	OptErr: ParseError,
-	OptItem: ParsableOpt<OptVal, OptErr>,
-	Ctx: StorableContext<OptVal, OptErr, OptItem>,
-> RunnableCommand<OptVal, OptErr, OptItem, Ctx> for Command<OptVal, OptErr, OptItem, Ctx>
+impl<OptVal, OptErr: ParseError, OptItem: ParsableOpt<OptVal, OptErr>>
+	RunnableCommand<OptVal, OptErr, OptItem, Context<OptVal, OptErr, OptItem>>
+	for Command<OptVal, OptErr, OptItem, Context<OptVal, OptErr, OptItem>>
 {
 	fn name(&self) -> &str {
 		&self.name
 	}
 
-	fn alias(&self) -> impl Iterator<Item = &String> {
+	fn alias(&self) -> impl ExactSizeIterator<Item = &String> {
 		self.alias.iter()
 	}
 
-	fn sub(&self) -> impl Iterator<Item = &Self> {
+	fn sub(&self) -> impl ExactSizeIterator<Item = &Self> {
 		self.sub.iter()
-	}
-
-	fn no_sub(&self) -> bool {
-		self.sub.is_empty()
 	}
 
 	fn take_sub_by_index(&mut self, index: usize) -> Self {
@@ -364,7 +349,7 @@ impl<
 		std::mem::take(&mut self.common_options)
 	}
 
-	fn action(&self) -> Option<Action<Self, Ctx>> {
+	fn action(&self) -> Option<Action<Self, Context<OptVal, OptErr, OptItem>>> {
 		self.action
 	}
 
@@ -394,5 +379,30 @@ impl<
 			.common_options
 			.iter()
 			.rfind(|opt| opt.match_short_call(short_option))
+	}
+
+	fn find_sub_index(&self, context: &Context<OptVal, OptErr, OptItem>) -> Option<(usize, usize)> {
+		let args_slice = context.args_slice();
+		let mut args_iter = args_slice.iter();
+		args_iter.next().and_then(|first_arg| {
+			if first_arg.arg_type_info == ArgKind::Normal {
+				self.index_sub(&first_arg.raw).map(|index| (index, 0))
+			} else {
+				let mut offset = 1;
+				while let Some(pos) = args_iter.position(|arg| arg.arg_type_info == ArgKind::Normal) {
+					offset += pos;
+					let arg = &args_slice[offset];
+					if let Some(sub_index) = self.index_sub(&arg.raw) {
+						return Some((sub_index, offset));
+					}
+					match args_slice[offset - 1].arg_type_info {
+						ArgKind::LongOnly | ArgKind::ShortOnly => {}
+						_ => return None,
+					}
+					offset += pos + 1;
+				}
+				None
+			}
+		})
 	}
 }
